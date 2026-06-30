@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Potato Royale NETWORK</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+    <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
+    <style>
+        .ticking { animation: pulse-red 0.4s infinite alternate; }
+        @keyframes pulse-red {
+            0% { transform: scale(1); box-shadow: 0 0 10px #ef4444; }
+            100% { transform: scale(1.02); box-shadow: 0 0 30px #ef4444; }
+        }
+    </style>
+</head>
+<body class="bg-stone-950 text-gray-100 min-h-screen font-sans selection:bg-yellow-500 selection:text-black">
+
+    <div class="max-w-xl mx-auto p-4 flex flex-col min-h-screen justify-between">
+        
+        <header class="text-center py-4 border-b border-yellow-600/30">
+            <h1 class="text-3xl font-black text-yellow-500 tracking-wider uppercase">
+                <i class="fa-solid fa-bomb text-orange-500 animate-pulse"></i> POTATO NET_BR
+            </h1>
+            <p id="subtitulo-modo" class="text-xs text-amber-400/70 tracking-widest uppercase">Inicializando Rede...</p>
+        </header>
+
+        <main id="view-host" class="hidden flex-grow flex flex-col justify-center my-6 gap-4">
+            
+            <div id="host-lobby" class="bg-stone-900 border border-amber-700/30 rounded-2xl p-6 shadow-xl text-center">
+                <h2 class="text-xl font-bold mb-2">Escaneie para Entrar na Partida</h2>
+                <p class="text-xs text-gray-400 mb-4">Aponte a câmera do celular para o QR Code abaixo</p>
+                
+                <div class="bg-white p-3 rounded-xl inline-block mx-auto mb-6">
+                    <div id="host-qrcode"></div>
+                </div>
+
+                <div class="text-left bg-black/40 p-4 rounded-xl border border-stone-800">
+                    <h3 class="text-sm font-bold text-yellow-500 mb-2 uppercase tracking-wider">Jogadores Conectados (<span id="count-vivos">0</span>):</h3>
+                    <div id="host-lista-jogadores" class="flex flex-wrap gap-2 text-sm">
+                        <span class="text-gray-500 italic">Nenhum celular conectado ainda...</span>
+                    </div>
+                </div>
+
+                <button onclick="hostIniciarJogo()" class="w-full mt-6 bg-red-600 hover:bg-red-500 text-white font-black py-4 rounded-xl uppercase tracking-wider transition active:scale-95">
+                    Iniciar Partida <i class="fa-solid fa-play ml-1"></i>
+                </button>
+            </div>
+
+            <div id="host-arena" class="hidden bg-stone-900 border-2 border-red-600 rounded-2xl p-6 text-center ticking">
+                <span class="text-xs bg-red-950 text-red-400 border border-red-800 px-3 py-1 rounded-full font-bold uppercase">BATATA EM ÓRBITA</span>
+                <h2 id="host-jogador-atual" class="text-4xl font-black text-white my-6 uppercase tracking-wide">Aguardando...</h2>
+                <div class="text-xs text-stone-400">Olhe para o seu celular! Se você estiver com ela, passe antes que exploda!</div>
+                <div id="host-timer-fake" class="mt-4 text-xl font-mono text-red-500 font-bold animate-pulse">⏰ ...</div>
+            </div>
+
+            <div id="host-vitoria" class="hidden bg-stone-900 border-4 border-yellow-500 rounded-2xl p-8 text-center shadow-2xl">
+                <i class="fa-solid fa-trophy text-6xl text-yellow-400 mb-4 animate-bounce"></i>
+                <h2 class="text-3xl font-black text-white uppercase">Temos um Campeão!</h2>
+                <p id="host-vencedor-nome" class="text-2xl text-yellow-400 font-bold my-4">Nome</p>
+                <button onclick="window.location.reload()" class="bg-white text-black font-bold px-6 py-2 rounded-lg uppercase text-sm">Nova Sala</button>
+            </div>
+        </main>
+
+
+        <main id="view-client" class="hidden flex-grow flex flex-col justify-center my-6">
+            
+            <div id="client-join" class="bg-stone-900 p-6 rounded-2xl border border-amber-800">
+                <h2 class="text-xl font-bold mb-4 text-center">Entrar no Battle Royale</h2>
+                <input id="client-nome-input" type="text" placeholder="Seu Nome ou Apelido" class="w-full bg-stone-950 border border-amber-700/50 rounded-xl px-4 py-3 text-white mb-4 focus:outline-none focus:border-yellow-500 text-center font-bold">
+                <button onclick="clientConectarAoHost()" class="w-full bg-yellow-600 hover:bg-yellow-500 text-stone-950 font-black py-3 rounded-xl uppercase tracking-wide transition">
+                    Entrar na Roda de Fogo
+                </button>
+            </div>
+
+            <div id="client-espera" class="hidden text-center bg-stone-900 p-8 rounded-2xl border border-stone-800">
+                <i class="fa-solid fa-circle-notch animate-spin text-4xl text-yellow-500 mb-4"></i>
+                <h2 class="text-xl font-bold">Sucesso! Você está dentro.</h2>
+                <p class="text-sm text-gray-400 mt-2">Aguarde o Host iniciar a partida na tela do computador...</p>
+            </div>
+
+            <div id="client-gameplay" class="hidden text-center">
+                <div id="client-status-card" class="p-8 rounded-2xl border-4 transition-all duration-300">
+                    <i id="client-status-icone" class="fa-solid fa-box text-5xl mb-4"></i>
+                    <h2 id="client-status-titulo" class="text-3xl font-black uppercase">Você está Seguro</h2>
+                    <p id="client-status-desc" class="text-sm text-gray-300 mt-2">Preste atenção na tela do computador.</p>
+                    
+                    <button id="btn-passar" onclick="clientPassarBatata()" class="hidden w-full mt-6 bg-yellow-500 hover:bg-yellow-400 text-stone-950 font-black py-4 rounded-xl text-lg uppercase shadow-lg transition active:scale-95">
+                        PASSA A BATATA!!! 👋💥
+                    </button>
+                </div>
+            </div>
+        </main>
+
+        <footer class="text-center p-2 text-[10px] text-stone-600 border-t border-stone-900">
+            Powered by PeerJS P2P Criptografado.
+        </footer>
+    </div>
+
+    <script>
+        let peer = null;
+        let conexoes = []; // Mantém a lista de conexões com os celulares (Apenas no Host)
+        let jogadores = []; // Lista de objetos {id, nome, vivo: true} (Apenas no Host)
+        let indexBatata = 0;
+        let tempoRestante = 0;
+        let jogoId = "";
+        let gameLoop = null;
+
+        // Identifica automaticamente se é o Computador (Host) ou Celular baseado na URL
+        const urlParams = new URLSearchParams(window.location.search);
+        const salaIdParam = urlParams.get('sala');
+
+        if (salaIdParam) {
+            // Se tem '?sala=XYZ' na URL, este aparelho age como CLIENTE (Celular)
+            document.getElementById('subtitulo-modo').innerText = "MODO CONTROLE (CELULAR)";
+            document.getElementById('view-client').classList.remove('hidden');
+            jogoId = salaIdParam;
+        } else {
+            // Se não tem parâmetro, este aparelho é o HOST (Computador)
+            document.getElementById('subtitulo-modo').innerText = "MODO SERVIDOR (COMPUTADOR)";
+            document.getElementById('view-host').classList.remove('hidden');
+            inicializarHost();
+        }
+
+        // ================= FUNÇÕES DO HOST (PC) =================
+        function inicializarHost() {
+            // Cria um ID aleatório curto para a sala
+            const idAleatorio = "POTATO-" + Math.floor(1000 + Math.random() * 9000);
+            peer = new Peer(idAleatorio);
+
+            peer.on('open', (id) => {
+                // Monta o link que o celular vai abrir
+                const linkConexao = window.location.origin + window.location.pathname + "?sala=" + id;
+                
+                // Gera o QR Code na tela do PC
+                new QRCode(document.getElementById("host-qrcode"), {
+                    text: linkConexao,
+                    width: 200,
+                    height: 200
+                });
+            });
+
+            // Quando um celular tenta se conectar ao PC
+            peer.on('connection', (conn) => {
+                conexoes.push(conn);
+                
+                // Escuta as mensagens enviadas por esse celular específico
+                conn.on('data', (data) => {
+                    if (data.tipo === 'ENTRAR') {
+                        jogadores.push({ id: conn.peer, nome: data.nome, vivo: true });
+                        atualizarLobbyHost();
+                    }
+                    if (data.tipo === 'PASSAR') {
+                        hostPassarParaProximo();
+                    }
+                });
+            });
+        }
+
+        function atualizarLobbyHost() {
+            const listaEl = document.getElementById('host-lista-jogadores');
+            const countEl = document.getElementById('count-vivos');
+            countEl.innerText = jogadores.length;
+            
+            if(jogadores.length === 0) return;
+            listaEl.innerHTML = '';
+            
+            jogadores.forEach(j => {
+                const tag = document.createElement('span');
+                tag.className = "bg-amber-600 text-stone-950 font-bold px-3 py-1 rounded-full text-xs";
+                tag.innerText = j.nome;
+                listaEl.appendChild(tag);
+            });
+        }
+
+        function hostIniciarJogo() {
+            if (jogadores.length < 2) {
+                alert("Aguarde pelo menos 2 celulares se conectarem!");
+                return;
+            }
+            document.getElementById('host-lobby').classList.add('hidden');
+            document.getElementById('host-arena').classList.remove('hidden');
+            
+            indexBatata = Math.floor(Math.random() * jogadores.length);
+            hostResetarTimerDaBatata();
+            hostSincronizarEstados();
+        }
+
+        function hostResetarTimerDaBatata() {
+            tempoRestante = Math.floor(Math.random() * 12) + 8; // 8 a 20 segundos de pânico
+            if(gameLoop) clearInterval(gameLoop);
+
+            gameLoop = setInterval(() => {
+                tempoRestante--;
+                document.getElementById('host-timer-fake').innerText = `⏰ COZINHANDO...`;
+                if(tempoRestante <= 0) {
+                    clearInterval(gameLoop);
+                    hostExplodirBatata();
+                }
+            }, 1000);
+        }
+
+        function hostSincronizarEstados() {
+            const jogadorComABatata = jogadores[indexBatata];
+            document.getElementById('host-jogador-atual').innerText = jogadorComABatata.nome;
+
+            // Envia para cada celular o seu status atual (Se está seguro ou com a batata)
+            conexoes.forEach(conn => {
+                const jogadorDestaConexao = jogadores.find(j => j.id === conn.peer);
+                if (jogadorDestaConexao) {
+                    if (!jogadorDestaConexao.vivo) {
+                        conn.send({ tipo: 'STATUS', estado: 'MORTO' });
+                    } else if (jogadorDestaConexao.id === jogadorComABatata.id) {
+                        conn.send({ tipo: 'STATUS', estado: 'BATATA' });
+                    } else {
+                        conn.send({ tipo: 'STATUS', estado: 'SEGURO' });
+                    }
+                }
+            });
+        }
+
+        function hostPassarParaProximo() {
+            // Encontra o próximo jogador vivo na roda
+            do {
+                indexBatata = (indexBatata + 1) % jogadores.length;
+            } while (!jogadores[indexBatata].vivo);
+            
+            hostSincronizarEstados();
+        }
+
+        function hostExplodirBatata() {
+            const vitima = jogadores[indexBatata];
+            vitima.vivo = false;
+
+            alert(`💥 KABOOM! A batata explodiu na mão de ${vitima.nome}!`);
+
+            // Verifica quantos vivos restam
+            const vivos = jogadores.filter(j => j.vivo);
+            if (vivos.length === 1) {
+                // Fim de jogo, temos um vencedor!
+                document.getElementById('host-arena').classList.add('hidden');
+                document.getElementById('host-vitoria').classList.remove('hidden');
+                document.getElementById('host-vencedor-nome').innerText = vivos[0].nome;
+                
+                conexoes.forEach(conn => {
+                    if(conn.peer === vivos[0].id) conn.send({ tipo: 'STATUS', estado: 'VITORIA' });
+                    else conn.send({ tipo: 'STATUS', estado: 'MORTO' });
+                });
+            } else {
+                // Passa a batata para um dos sobreviventes e continua
+                indexBatata = jogadores.findIndex(j => j.vivo);
+                hostResetarTimerDaBatata();
+                hostSincronizarEstados();
+            }
+        }
+
+
+        // ================= FUNÇÕES DO CLIENTE (CELULAR) =================
+        let connHost = null;
+        function clientConectarAoHost() {
+            const nome = document.getElementById('client-nome-input').value.trim();
+            if(!nome) { alert("Insira seu nome!"); return; }
+
+            // Celular se conecta ao servidor P2P usando ID aleatório próprio
+            peer = new Peer();
+            peer.on('open', (id) => {
+                // Conecta diretamente ao ID do computador extraído do QR Code
+                connHost = peer.connect(jogoId);
+
+                connHost.on('open', () => {
+                    // Envia o nome escolhido para o PC
+                    connHost.send({ tipo: 'ENTRAR', nome: nome });
+                    document.getElementById('client-join').classList.add('hidden');
+                    document.getElementById('client-espera').classList.remove('hidden');
+                });
+
+                // Escuta as ordens vindo do computador Host
+                connHost.on('data', (data) => {
+                    if (data.tipo === 'STATUS') {
+                        clientAtualizarInterfaceJogo(data.estado);
+                    }
+                });
+            });
+        }
+
+        function clientAtualizarInterfaceInterface(estado) {
+            document.getElementById('client-espera').classList.add('hidden');
+            document.getElementById('client-gameplay').classList.remove('hidden');
+
+            const card = document.getElementById('client-status-card');
+            const icone = document.getElementById('client-status-icone');
+            const titulo = document.getElementById('client-status-titulo');
+            const desc = document.getElementById('client-status-desc');
+            const btn = document.getElementById('btn-passar');
+
+            if (estado === 'SEGURO') {
+                card.className = "p-8 rounded-2xl border-4 border-green-600 bg-green-950/20 text-green-400";
+                icone.className = "fa-solid fa-shield-halved text-5xl mb-4 text-green-500";
+                titulo.innerText = "Você está Seguro";
+                desc.innerText = "A batata está com outra pessoa... por enquanto.";
+                btn.classList.add('hidden');
+            } 
+            else if (estado === 'BATATA') {
+                card.className = "p-8 rounded-2xl border-4 border-red-600 bg-red-950/40 text-red-400 ticking";
+                icone.className = "fa-solid fa-fire text-5xl mb-4 text-orange-500 animate-bounce";
+                titulo.innerText = "VOCÊ ESTÁ COM ELA!";
+                desc.innerText = "CLIQUE NO BOTÃO ABAIXO IMEDIATAMENTE!!";
+                btn.classList.remove('hidden');
+            } 
+            else if (estado === 'MORTO') {
+                card.className = "p-8 rounded-2xl border-4 border-stone-800 bg-black text-stone-600";
+                icone.className = "fa-solid fa-skull-crossbones text-5xl mb-4 text-red-700";
+                titulo.innerText = "ELIMINADO";
+                desc.innerText = "Você virou purê. Olhe a tela do PC para ver quem vai ganhar!";
+                btn.classList.add('hidden');
+            }
+            else if (estado === 'VITORIA') {
+                card.className = "p-8 rounded-2xl border-4 border-yellow-500 bg-amber-950/30 text-yellow-400";
+                icone.className = "fa-solid fa-trophy text-5xl mb-4 text-yellow-400 animate-bounce";
+                titulo.innerText = "VITORIA SUPREMA";
+                desc.innerText = "Você sobreviveu ao massacre da Batata Quente!";
+                btn.classList.add('hidden');
+            }
+        }
+
+        function clientPassarBatata() {
+            if(connHost) {
+                connHost.send({ tipo: 'PASSAR' });
+            }
+        }
+
+        // Correção de atalho para renderizar interface dinamicamente
+        function clientAtualizarInterfaceJogo(est) { clientAtualizarInterfaceInterface(est); }
+    </script>
+</body>
+</html>
